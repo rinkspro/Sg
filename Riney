@@ -1,0 +1,181 @@
+-- 🔥 Grok Blatant Lock V2 - Fix Pegado Auto + Notify Chido (Stomp Shop Da Strike)
+print("🟢 Grok Lock V2 Loading... Pachuca OP")
+
+getgenv().GrokConfig = {
+    Silent = true,
+    Camlock = false,        -- Solo ON cuando tú lo actives
+    Pred = 0.172,
+    AirPred = 0.165,
+    NeckOffset = -1.05,
+    FOV = 420,
+    Hit = "Head",
+    CamSmooth = 0.82,
+    Key = Enum.KeyCode.E
+}
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local StarterGui = game:GetService("StarterGui")
+local CoreGui = game:GetService("CoreGui")
+local Replicated = game:GetService("ReplicatedStorage")
+local LP = Players.LocalPlayer
+local Cam = workspace.CurrentCamera
+
+local Target = nil
+local Remote = Replicated:WaitForChild("MAINEVENT", 8) or Replicated:WaitForChild("MainEvent", 5) or Replicated:FindFirstChildWhichIsA("RemoteEvent")
+print("🟢 Remote:", Remote and Remote.Name or "Buscando...")
+
+local function Notify(title, txt, dur)
+    StarterGui:SetCore("SendNotification", {Title = title or "GROK BLATANT", Text = txt, Duration = dur or 3})
+end
+
+Notify("GROK BLATANT", "Camlock cargado! Presiona E o botón para ON", 4)
+
+local function Valid(p)
+    if not p or p == LP or not p.Character then return false end
+    local c = p.Character
+    local h = c:FindFirstChild(getgenv().GrokConfig.Hit) or c:FindFirstChild("UpperTorso")
+    local hrp = c:FindFirstChild("HumanoidRootPart")
+    return h and hrp
+end
+
+local function Closest()
+    local cl, dist = nil, math.huge
+    local center = Vector2.new(Cam.ViewportSize.X/2, Cam.ViewportSize.Y/2)
+    for _, p in Players:GetPlayers() do
+        if Valid(p) then
+            local part = p.Character:FindFirstChild(getgenv().GrokConfig.Hit) or p.Character.UpperTorso
+            local pos, onScreen = Cam:WorldToScreenPoint(part.Position)
+            if onScreen then
+                local d = (Vector2.new(pos.X, pos.Y) - center).Magnitude
+                if d < dist and d < getgenv().GrokConfig.FOV then
+                    cl, dist = p, d
+                end
+            end
+        end
+    end
+    return cl
+end
+
+local function PredictPos(p)
+    local part = p.Character:FindFirstChild(getgenv().GrokConfig.Hit) or p.Character.UpperTorso
+    local hum = p.Character:FindFirstChildOfClass("Humanoid")
+    local isAir = hum and (hum:GetState() == Enum.HumanoidStateType.Freefall or hum:GetState() == Enum.HumanoidStateType.Jumping)
+    local pred = isAir and getgenv().GrokConfig.AirPred or getgenv().GrokConfig.Pred
+    return part.Position + (part.Velocity * pred) + Vector3.new(0, getgenv().GrokConfig.NeckOffset, 0)
+end
+
+-- FOV CÍRCULO (solo visible cuando camlock ON)
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Thickness = 3
+FOVCircle.NumSides = 100
+FOVCircle.Color = Color3.new(1, 0, 0)  -- Rojo
+FOVCircle.Filled = false
+FOVCircle.Transparency = 0.7
+FOVCircle.Visible = false
+
+-- CAMLOCK (solo si ON y hay target)
+RunService:BindToRenderStep("GrokCamlock", Enum.RenderPriority.Camera.Value + 1, function()
+    if getgenv().GrokConfig.Camlock then
+        if not Target or not Valid(Target) then
+            Target = Closest()  -- Solo busca cuando camlock está ON
+        end
+        if Target and Valid(Target) then
+            local pos = PredictPos(Target)
+            local targetCF = CFrame.lookAt(Cam.CFrame.Position, pos)
+            Cam.CFrame = Cam.CFrame:Lerp(targetCF, getgenv().GrokConfig.CamSmooth)
+            FOVCircle.Visible = true
+            FOVCircle.Position = Vector2.new(Cam.ViewportSize.X/2, Cam.ViewportSize.Y/2)
+            FOVCircle.Radius = getgenv().GrokConfig.FOV
+        else
+            FOVCircle.Visible = false
+        end
+    else
+        Target = nil
+        FOVCircle.Visible = false
+    end
+end)
+
+-- SILENT AIM (dispara normal = neck)
+local function HookTool(tool)
+    if tool:IsA("Tool") then
+        tool.Activated:Connect(function()
+            if getgenv().GrokConfig.Silent and Remote then
+                local t = Closest()
+                if t and Valid(t) then
+                    local pos = PredictPos(t)
+                    Remote:FireServer("MOUSE", pos)
+                    print("🔥 GROK SILENT NECKSHOT")
+                end
+            end
+        end)
+    end
+end
+
+LP.CharacterAdded:Connect(function(char) char.ChildAdded:Connect(HookTool) end)
+if LP.Character then for _, t in LP.Character:GetChildren() do HookTool(t) end end
+
+-- GUI (solo 1 botón principal)
+local sg = Instance.new("ScreenGui", CoreGui); sg.ResetOnSpawn = false
+
+local camBtn = Instance.new("TextButton", sg)
+camBtn.Size = UDim2.new(0, 160, 0, 60)
+camBtn.Position = UDim2.new(0, 20, 0, 20)
+camBtn.Text = "CAMLOCK OFF"
+camBtn.BackgroundColor3 = Color3.fromRGB(255, 80, 0)
+camBtn.TextColor3 = Color3.new(1,1,1)
+camBtn.Font = Enum.Font.Arcade
+camBtn.TextSize = 16
+Instance.new("UICorner", camBtn).CornerRadius = UDim.new(0, 12)
+
+camBtn.MouseButton1Click:Connect(function()
+    getgenv().GrokConfig.Camlock = not getgenv().GrokConfig.Camlock
+    camBtn.Text = getgenv().GrokConfig.Camlock and "CAMLOCK ON 🔒" or "CAMLOCK OFF"
+    camBtn.BackgroundColor3 = getgenv().GrokConfig.Camlock and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 80, 0)
+    
+    if getgenv().GrokConfig.Camlock then
+        Notify("GROK BLATANT", "Camlock ACTIVADO - Apunta al más cercano", 3)
+    else
+        Target = nil
+        Notify("GROK BLATANT", "Camlock DESACTIVADO", 2)
+    end
+end)
+
+-- Drag botón
+local dragging, dragInput, dragStart, startPos
+camBtn.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = camBtn.Position
+    end
+end)
+camBtn.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end
+end)
+UIS.InputChanged:Connect(function(input)
+    if dragging and input == dragInput then
+        local delta = input.Position - dragStart
+        camBtn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+-- Tecla E toggle
+UIS.InputBegan:Connect(function(i)
+    if i.KeyCode == getgenv().GrokConfig.Key then
+        getgenv().GrokConfig.Camlock = not getgenv().GrokConfig.Camlock
+        camBtn.Text = getgenv().GrokConfig.Camlock and "CAMLOCK ON 🔒" or "CAMLOCK OFF"
+        camBtn.BackgroundColor3 = getgenv().GrokConfig.Camlock and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 80, 0)
+        
+        if getgenv().GrokConfig.Camlock then
+            Notify("GROK BLATANT", "Camlock ACTIVADO por tecla E", 2)
+        else
+            Target = nil
+            Notify("GROK BLATANT", "Camlock DESACTIVADO", 2)
+        end
+    end
+end)
+
+Notify("GROK BLATANT", "¡Camlock cargado! Usa botón o E para activar/desactivar", 5)
+print("✅ GROK V2 LOADED! Camlock solo cuando tú lo enciendas. Silent neck siempre ON 🔥")
